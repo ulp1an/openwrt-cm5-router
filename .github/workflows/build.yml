@@ -1,0 +1,226 @@
+name: Build firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'OpenWrt version (empty = value from build.env)'
+        required: false
+      rootfs_partsize:
+        description: 'Root partition size in MiB (empty = value from build.env)'
+        required: false
+  push:
+    branches: [main, 'snapshot-*']
+    paths:
+      - uci-defaults.sh
+      - apk-list.txt
+      - build.env
+      - .github/workflows/build.yml
+  schedule:
+    - cron: '0 4 * * *'   # daily: new stable release? (build job) / new snapshot revision? (snapshot-check)
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-firmware
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Release lookups (skip check and build numbering) must see the same list
+      RELEASE_LIMIT: 1000
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Resolve settings
+        id: cfg
+        env:
+          # Inputs go through env, never straight into the script text
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PARTSIZE: ${{ inputs.rootfs_partsize }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          source ./build.env
+          VERSION="${INPUT_VERSION:-$OPENWRT_VERSION}"
+          if [ "$VERSION" = latest ]; then
+            VERSION=$(curl -fsSL https://downloads.openwrt.org/.versions.json | jq -r .stable_version)
+          fi
+          # Release (25.12.6, 25.12.0-rc1) or a release branch snapshot (25.12-SNAPSHOT)
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
+            SNAPSHOT=false
+          elif [[ "$VERSION" =~ ^[0-9]+\.[0-9]+-SNAPSHOT$ ]]; then
+            SNAPSHOT=true
+          else
+            echo "::error::invalid OpenWrt version: '$VERSION'"; exit 1
+          fi
+          PARTSIZE="${INPUT_PARTSIZE:-$ROOTFS_PARTSIZE}"
+          case "$PARTSIZE" in ''|*[!0-9]*) echo "::error::rootfs size must be a number"; exit 1 ;; esac
+
+          SKIP=false
+          if [ "$EVENT" = schedule ] && \
+             gh release list --limit "$RELEASE_LIMIT" --json tagName --jq '.[].tagName' \
+               | grep -q "^v${VERSION//./\\.}-[0-9][0-9]*\$"; then
+            echo "Release for $VERSION already exists, nothing to do"
+            SKIP=true
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "partsize=$PARTSIZE"
+            echo "target=$TARGET"
+            echo "profile=$PROFILE"
+            echo "remove=$REMOVE_PACKAGES"
+            echo "skip=$SKIP"
+            echo "snapshot=$SNAPSHOT"
+          } >> "$GITHUB_OUTPUT"
+          echo "OpenWrt $VERSION, $TARGET/$PROFILE, rootfs ${PARTSIZE} MiB"
+
+      - name: Install Image Builder dependencies
+        if: steps.cfg.outputs.skip != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential file libncurses-dev zlib1g-dev gawk gettext \
+            libssl-dev xsltproc rsync wget unzip python3 python3-setuptools zstd >/dev/null
+
+      - name: Download and verify Image Builder
+        if: steps.cfg.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          V=${{ steps.cfg.outputs.version }}
+          T=${{ steps.cfg.outputs.target }}
+          BASE="https://downloads.openwrt.org/releases/$V/targets/$T"
+          IB="openwrt-imagebuilder-$V-${T/\//-}.Linux-x86_64.tar.zst"
+          curl -fsSLO "$BASE/$IB"
+          curl -fsSL "$BASE/sha256sums" | grep " \*\?$IB\$" | sed 's/ \*/  /' | sha256sum -c -
+          mkdir ib && tar -I zstd -xf "$IB" -C ib --strip-components=1
+          rm "$IB"
+
+      - name: Prepare files
+        if: steps.cfg.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          install -D -m 0755 uci-defaults.sh ib/files/etc/uci-defaults/99-custom-setup
+          {
+            echo "Built by GitHub Actions: ${{ github.server_url }}/${{ github.repository }}"
+            echo "Commit: ${{ github.sha }}"
+            echo "OpenWrt: ${{ steps.cfg.outputs.version }}"
+          } > build-info.txt
+          install -D -m 0644 build-info.txt ib/files/etc/custom-build-info
+
+      - name: Build image
+        if: steps.cfg.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          PKGS="$(tr -s ' \n' ' ' < apk-list.txt)"
+          for p in ${{ steps.cfg.outputs.remove }}; do PKGS="$PKGS -$p"; done
+          echo "PACKAGES: $PKGS"
+          make -C ib image \
+            PROFILE="${{ steps.cfg.outputs.profile }}" \
+            FILES="$PWD/ib/files" \
+            PACKAGES="$PKGS" \
+            ROOTFS_PARTSIZE="${{ steps.cfg.outputs.partsize }}"
+
+      - name: Collect output
+        if: steps.cfg.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          mkdir out
+          OUT=$(dirname "$(find ib/bin/targets -name '*.manifest' | head -n1)")
+          cp "$OUT"/*.img.gz "$OUT"/*.manifest out/
+          (cd out && sha256sum * > sha256sums)
+          ls -lh out
+
+      - name: Publish release
+        if: steps.cfg.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          V=${{ steps.cfg.outputs.version }}
+          SNAPSHOT=${{ steps.cfg.outputs.snapshot }}
+          PRE=()
+          if [ "$SNAPSHOT" = true ]; then
+            # One rolling pre-release per snapshot series (tag v25.12-SNAPSHOT), replaced by
+            # every build. Named after the source revision in the output file names
+            # (e.g. ...-25.12-snapshot-r33420-1ae48a30b4-...), no build number.
+            REV=$(ls out/*.manifest | sed -n 's/.*-\(r[0-9][0-9]*-[0-9a-f][0-9a-f]*\)-.*/\1/p' | head -n1)
+            [ -n "$REV" ] || { echo "::error::no revision in output file names"; exit 1; }
+            LABEL="$V $REV"
+            TAG="v$V"
+            TITLE="OpenWrt $LABEL"
+            PRE=(--prerelease --latest=false)
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release delete "$TAG" --cleanup-tag -y
+            fi
+          else
+            # Build number per OpenWrt version: highest existing v<version>-<n> + 1
+            LAST=$(gh release list --limit "$RELEASE_LIMIT" --json tagName --jq '.[].tagName' \
+                   | sed -n "s/^v${V//./\\.}-\([0-9][0-9]*\)\$/\1/p" | sort -n | tail -n1)
+            N=$(( ${LAST:-0} + 1 ))
+            LABEL="$V"
+            TAG="v$V-$N"
+            TITLE="OpenWrt $V (build $N)"
+          fi
+          {
+            if [ "$SNAPSHOT" = true ]; then
+              echo "> **Snapshot of the OpenWrt ${V%-SNAPSHOT} branch** (\`$REV\`), not a release: newer kernel and fixes, but"
+              echo "> the package feeds move daily, so installing extra kernel modules (\`kmod-*\`) later may fail."
+              echo "> For daily use take the latest regular release."
+              echo
+            fi
+            echo "OpenWrt **$LABEL** for Raspberry Pi CM5 + Waveshare Dual Gigabit Ethernet Mini (\`${{ steps.cfg.outputs.profile }}\`)."
+            echo
+            echo "- Root partition: **${{ steps.cfg.outputs.partsize }} MiB**"
+            echo "- Commit: ${{ github.sha }}"
+            echo "- Trigger: ${{ github.event_name }}"
+            echo
+            echo "**First install:** \`*-squashfs-factory.img.gz\` to the SD card."
+            echo "**Upgrade:** \`*-squashfs-sysupgrade.img.gz\` (LuCI → System → Backup / Flash firmware)."
+            echo "Do not use Attended Sysupgrade on these builds: it rebuilds with the stock 104 MiB root partition."
+            echo
+            echo "After flashing: \`passwd\`, then the PPPoE username/password (see README)."
+          } > notes.md
+          # --target: tag the commit that was built (default would be main's head)
+          gh release create "$TAG" out/* --target "${{ github.sha }}" --title "$TITLE" --notes-file notes.md "${PRE[@]}"
+
+  # Daily, scheduled runs only (those always run on main): for every snapshot-* branch,
+  # compare the upstream snapshot revision with the one in that branch's rolling
+  # pre-release and start a build on the branch when they differ. At most one snapshot
+  # build per branch per day, none when OpenWrt's branch has not moved.
+  snapshot-check:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write      # gh workflow run (workflow_dispatch works with GITHUB_TOKEN)
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Build snapshot branches with a new upstream revision
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          for BR in $(gh api "repos/$R/branches?per_page=100" --jq '.[].name | select(startswith("snapshot-"))'); do
+            ENV=$(gh api "repos/$R/contents/build.env?ref=$BR" -H "Accept: application/vnd.github.raw")
+            V=$(printf '%s\n' "$ENV" | sed -n 's/^OPENWRT_VERSION="\(.*\)"$/\1/p')
+            T=$(printf '%s\n' "$ENV" | sed -n 's/^TARGET="\(.*\)"$/\1/p')
+            if ! [[ "$V" =~ ^[0-9]+\.[0-9]+-SNAPSHOT$ && "$T" =~ ^[a-z0-9_]+/[a-z0-9_]+$ ]]; then
+              echo "::warning::$BR: OPENWRT_VERSION/TARGET not a snapshot setup ('$V', '$T'), skipped"
+              continue
+            fi
+            REV=$(curl -fsSL "https://downloads.openwrt.org/releases/$V/targets/$T/version.buildinfo")
+            if ! [[ "$REV" =~ ^r[0-9]+-[0-9a-f]+$ ]]; then
+              echo "::warning::$BR: unexpected upstream revision '$REV', skipped"
+              continue
+            fi
+            HAVE=$(gh release view "v$V" -R "$R" --json name --jq .name 2>/dev/null || true)
+            if [ "$HAVE" = "OpenWrt $V $REV" ]; then
+              echo "$BR: $REV is already built"
+              continue
+            fi
+            echo "$BR: upstream $REV, current release '${HAVE:-none}': starting a build"
+            gh workflow run build.yml -R "$R" --ref "$BR"
+          done
