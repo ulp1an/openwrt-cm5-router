@@ -1,14 +1,15 @@
-# openwrt-cm5-router
+# OpenWrt for Raspberry Pi CM5
 
-[![Build firmware](https://github.com/ulp1an/openwrt-cm5-router/actions/workflows/build.yml/badge.svg)](https://github.com/ulp1an/openwrt-cm5-router/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/ulp1an/openwrt-cm5-router?label=stable)](https://github.com/ulp1an/openwrt-cm5-router/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/ulp1an/openwrt-cm5-router/build.yml?branch=main&label=build)](https://github.com/ulp1an/openwrt-cm5-router/actions/workflows/build.yml)
+[![Stable release](https://img.shields.io/github/v/release/ulp1an/openwrt-cm5-router?label=stable)](https://github.com/ulp1an/openwrt-cm5-router/releases/latest)
 [![Snapshot](https://img.shields.io/github/v/release/ulp1an/openwrt-cm5-router?include_prereleases&filter=*SNAPSHOT*&display_name=release&label=snapshot&color=orange)](https://github.com/ulp1an/openwrt-cm5-router/releases/tag/v25.12-SNAPSHOT)
+[![License](https://img.shields.io/github/license/ulp1an/openwrt-cm5-router)](LICENSE)
 
 OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit Ethernet Mini**, preconfigured as a router for 1000/50 Mbps PPPoE fiber.
 
 ## Defaults
 
-| | |
+| Setting | Value |
 |---|---|
 | LAN | `eth0`, `10.10.16.1/24`, DHCP `.100`–`.120` |
 | WAN | `eth1`, PPPoE on VLAN 35 |
@@ -22,7 +23,8 @@ OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit E
 
 MiniDLNA and Aria2 are off until you enable them in LuCI.
 
-Mounted USB disks are shared on the LAN **read-only, without a password**. To prevent that, remove `ksmbd-hotplug` from `apk-list.txt` and build your own image.
+> [!NOTE]
+> Mounted USB disks are shared on the LAN **read-only, without a password**. To prevent that, remove `ksmbd-hotplug` from `apk-list.txt` and build your own image.
 
 ## Install
 
@@ -45,7 +47,8 @@ In LuCI, open **System → Backup / Flash firmware** and flash `*-squashfs-sysup
 - **Reset to this repo's values:** LAN IP, DHCP pool, WAN VLAN and DNS, SQM, flow offloading, hostname, timezone, SSH interface. Change these in the repo, not in LuCI.
 - **Kept:** passwords, PPPoE login, port forwards, firewall rules, static leases, WireGuard, shares.
 
-Don't use Attended Sysupgrade. It builds an image with a 104 MiB root partition and without this repo's settings.
+> [!WARNING]
+> Don't use Attended Sysupgrade. It builds an image with a 104 MiB root partition and without this repo's settings.
 
 ## Build your own
 
@@ -64,7 +67,7 @@ Fork the repo, enable Actions and edit:
 
 ## Troubleshooting
 
-| Problem | Try |
+| Problem | Solution |
 |---|---|
 | No WAN | `logread \| grep -i ppp`. `Timeout waiting for PADO packets` usually means a wrong VLAN. |
 | No `eth1` | `dmesg \| grep -i r8169` |
