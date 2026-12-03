@@ -171,7 +171,7 @@ make image PROFILE=rpi-5 FILES=files ROOTFS_PARTSIZE="$ROOTFS_PARTSIZE" \
     PACKAGES="$(cat apk-list.txt) $(for p in $REMOVE_PACKAGES; do printf -- '-%s ' "$p"; done)"
 ```
 
-Run it inside the extracted `openwrt-imagebuilder-<version>-bcm27xx-bcm2712.Linux-x86_64` directory, after copying `uci-defaults.sh`, `apk-list.txt` and `build.env` into it. The workflow does the same, plus checksum verification of the Image Builder download.
+Run it inside the extracted `openwrt-imagebuilder-<version>-bcm27xx-bcm2712.Linux-x86_64` directory, after copying `uci-defaults.sh`, `apk-list.txt` and `build.env` into it. The workflow does the same, plus signature and checksum verification of the Image Builder download.
 </details>
 
 <details>
@@ -224,6 +224,7 @@ The connection drops when the LAN IP changes; reconnect to `10.10.16.1`. Take a 
 | `apk-list.txt` | | Packages added to the image |
 | `build.env` | | Image build settings |
 | `.github/workflows/build.yml` | | The build workflow |
+| `openwrt-signing-key.asc` | | OpenWrt's public release key (from [openwrt/keyring](https://github.com/openwrt/keyring)), checks the Image Builder download |
 | `sqm.conf` | | Reference copy of the SQM config the script applies |
 
 ---
