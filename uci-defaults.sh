@@ -267,13 +267,8 @@ if uci -q get dropbear.@dropbear[0] >/dev/null; then
     uci -q delete dropbear.@dropbear[0].interface   # unknown lowercase leftover from older versions of this script
 fi
 
-# 8. ATTENDED SYSUPGRADE: no background checks (only if the package is installed)
-if uci -q get attendedsysupgrade.client >/dev/null; then
-    uci set attendedsysupgrade.client.login_check_for_upgrades='0'
-fi
-
-# 9. COMMIT
-for cfg in network dhcp firewall system sqm dropbear attendedsysupgrade; do
+# 8. COMMIT
+for cfg in network dhcp firewall system sqm dropbear; do
     [ -f /etc/config/$cfg ] && uci commit $cfg
 done
 
@@ -283,7 +278,7 @@ else
     echo "WARNING: sqm-scripts not installed (luci-app-sqm missing?), SQM will not run"
 fi
 
-# 10. APPLY (live system only)
+# 9. APPLY (live system only)
 # During first boot uci-defaults runs before netifd; services start normally afterwards.
 if pidof netifd >/dev/null; then
     [ -x /etc/init.d/sysctl ] && /etc/init.d/sysctl restart
