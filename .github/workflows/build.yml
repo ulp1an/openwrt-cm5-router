@@ -111,7 +111,13 @@ jobs:
           BASE="https://downloads.openwrt.org/releases/$V/targets/$T"
           IB="openwrt-imagebuilder-$V-${T/\//-}.Linux-x86_64.tar.zst"
           curl -fsSLO --retry 5 --retry-all-errors "$BASE/$IB"
-          curl -fsSL --retry 5 --retry-all-errors "$BASE/sha256sums" | grep " \*\?$IB\$" | sed 's/ \*/  /' | sha256sum -c -
+          curl -fsSL --retry 5 --retry-all-errors -O "$BASE/sha256sums" -O "$BASE/sha256sums.asc"
+          # The checksums come from the same server as the download: OpenWrt's signature on
+          # them, checked with the key kept in this repository, shows that they are genuine.
+          GNUPGHOME=$(mktemp -d); export GNUPGHOME
+          gpg -q --import openwrt-signing-key.asc
+          gpg --verify sha256sums.asc sha256sums
+          grep " \*\?$IB\$" sha256sums | sha256sum -c -
           mkdir ib && tar -I zstd -xf "$IB" -C ib --strip-components=1
           rm "$IB"
 
