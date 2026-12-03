@@ -203,7 +203,7 @@ The connection drops when the LAN IP changes; reconnect to `10.10.16.1`. Take a 
 | LAN | `10.10.16.1/24`, bridge `br-lan` with port `eth0` |
 | DHCP | `10.10.16.100` – `10.10.16.120`, lease 1 h |
 | WAN | PPPoE on `eth1.35` (`eth1.<WAN_VLAN>`, plain `eth1` if empty), device `pppoe-wan`, MSS clamping on, IPv6 off |
-| DNS | dnsmasq forwards to `8.8.8.8` / `1.1.1.1` (set on WAN, ISP DNS ignored); leftover https-dns-proxy settings from older builds are cleaned up |
+| DNS | dnsmasq forwards to `8.8.8.8` / `1.1.1.1` (set on WAN, ISP DNS ignored) |
 | SQM | cake (`piece_of_cake`) on `pppoe-wan`: 950 Mbps down / 50 Mbps up |
 | SQM framing | linklayer ethernet, overhead 50 (38 Ethernet + 8 PPPoE + 4 VLAN; 46 without VLAN), MPU 84 |
 | SQM options | download `nat wash dual-dsthost ingress`, upload `nat wash dual-srchost ack-filter` |
