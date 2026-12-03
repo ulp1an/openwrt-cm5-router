@@ -23,14 +23,14 @@ Everything lives in this repository: the package list, the setup script and the 
 
 **NAS & extras**
 * USB 3.0 storage (UAS) with ext4, exFAT, F2FS, NTFS3 and vfat
-* **KSMBD** file sharing, **MiniDLNA** media server
+* **KSMBD** file sharing, **MiniDLNA** media server. A USB disk that gets mounted is shared on the LAN automatically, **read-only and without a password**; remove `ksmbd-hotplug` from `apk-list.txt` if you don't want that
 * **Aria2** downloader with the AriaNG web UI
 * **ttyd** web shell, `htop`, `ethtool`, `nano`, `lsblk` and friends
 
 **Image**
 * Built with the official OpenWrt Image Builder, unmodified packages
 * **2 GiB** root partition (stock: 104 MiB)
-* Left out: IPv6 daemons, WiFi (CM5 Lite has none), USB Ethernet drivers
+* Left out: IPv6 daemons, WiFi (CM5 Lite has none), USB Ethernet and sound drivers
 
 ---
 
@@ -111,8 +111,9 @@ Fork the repository, enable Actions in the fork (**Actions** tab), change what y
 |---|---|---|
 | `OPENWRT_VERSION` | `latest` | `latest` = current stable release, or a fixed version like `25.12.6` |
 | `TARGET` / `PROFILE` | `bcm27xx/bcm2712` / `rpi-5` | The CM5 uses the Raspberry Pi 5 profile |
+| `DEVICE` | `raspberrypi,5-compute-module` | Board name every image is checked for before it is published |
 | `ROOTFS_PARTSIZE` | `2048` | Root partition in MiB |
-| `REMOVE_PACKAGES` | IPv6, WiFi, USB Ethernet | Default profile packages to leave out |
+| `REMOVE_PACKAGES` | IPv6, WiFi, USB Ethernet, sound | Default profile packages to leave out |
 
 **Packages:** [`apk-list.txt`](apk-list.txt) is added on top of the profile's defaults.
 
@@ -126,6 +127,10 @@ Fork the repository, enable Actions in the fork (**Actions** tab), change what y
 * Every day at 04:00 UTC, but only if a new stable OpenWrt release has no build yet.
 * Every day at 04:00 UTC for each `snapshot-*` branch, but only if OpenWrt published a new snapshot revision since the current snapshot pre-release.
 * By hand: **Actions → Build firmware → Run workflow**, where you can also override the version and root size.
+
+**Test builds:** run the workflow by hand on any other branch. The images are attached to the workflow run for 7 days and no release is published.
+
+Before anything is published, the workflow checks the setup script with ShellCheck, and the images for damage, CM5 support and the packages the router can't do without. Whether an image boots is only known once it runs on the hardware.
 
 Releases are tagged `v<openwrt-version>-<n>`, with `n` counting builds of that OpenWrt version. Each release has the factory and sysupgrade images (squashfs and ext4), the package manifest and `sha256sums`. On the router, `/etc/custom-build-info` shows which commit an image was built from.
 
@@ -146,6 +151,7 @@ GitHub pauses scheduled workflows after 60 days without any commit in the reposi
    * `odhcpd-ipv6only odhcp6c`: IPv6 is off
    * `cypress-firmware-43455-sdio brcmfmac-nvram-43455-sdio kmod-brcmfmac wpad-basic-mbedtls`: only on a CM5 without WiFi
    * `kmod-usb-net-lan78xx kmod-usb-net-rtl8152`: only if you don't use USB Ethernet adapters
+   * `kmod-sound-arm-bcm2835 kmod-sound-core`: no audio on a router
 
    Keep `ppp ppp-mod-pppoe`: the WAN is PPPoE.
 4. Check the SETTINGS block at the top of `uci-defaults.sh`, then paste the whole script into **Script to run on first boot (uci-defaults)**.

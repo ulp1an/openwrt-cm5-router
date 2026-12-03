@@ -146,6 +146,7 @@ uci add_list network.wan.dns='1.1.1.1'
 BOARD_TMP=/tmp/board.json.new
 rm -f "$BOARD_TMP"
 (
+    # shellcheck disable=SC2034  # read by the helpers sourced below
     CFG="$BOARD_TMP"
     . /lib/functions/uci-defaults.sh
     board_config_update                  # empty file -> model id/name from /tmp/sysinfo
