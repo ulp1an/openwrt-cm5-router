@@ -47,9 +47,6 @@ In LuCI, open **System → Backup / Flash firmware** and flash `*-squashfs-sysup
 - **Reset to this repo's values:** LAN IP, DHCP pool, WAN VLAN and DNS, SQM, flow offloading, hostname, timezone, SSH interface. Change these in the repo, not in LuCI.
 - **Kept:** passwords, PPPoE login, port forwards, firewall rules, static leases, WireGuard, shares.
 
-> [!WARNING]
-> Don't use Attended Sysupgrade. It builds an image with a 104 MiB root partition and without this repo's settings.
-
 ## Build your own
 
 Fork the repo, enable Actions and edit:

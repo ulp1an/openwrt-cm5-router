@@ -233,7 +233,6 @@ jobs:
             echo
             echo "**First install:** \`*-squashfs-factory.img.gz\` to the SD card."
             echo "**Upgrade:** \`*-squashfs-sysupgrade.img.gz\` (LuCI → System → Backup / Flash firmware)."
-            echo "Do not use Attended Sysupgrade on these builds: it rebuilds with the stock 104 MiB root partition."
             echo
             echo "After flashing: \`passwd\`, then the PPPoE username/password (see README)."
           } > notes.md
