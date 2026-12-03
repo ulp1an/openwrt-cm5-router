@@ -20,21 +20,29 @@ on:
     - cron: '0 4 * * *'   # daily: new stable release? (build job) / new snapshot revision? (snapshot-check)
 
 permissions:
-  contents: write
+  contents: read
 
+# Per branch: GitHub keeps only one waiting run per group, so with a shared group a build
+# of one branch could cancel the waiting build of another.
 concurrency:
-  group: build-firmware
+  group: build-firmware-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: write     # publish releases; the token is only handed to the steps that call gh
     env:
-      GH_TOKEN: ${{ github.token }}
       # Release lookups (skip check and build numbering) must see the same list
       RELEASE_LIMIT: 1000
+      # Any other branch gives a test build: workflow artifact, no release
+      PUBLISH: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/snapshot-') }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Resolve settings
         id: cfg
@@ -43,12 +51,13 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PARTSIZE: ${{ inputs.rootfs_partsize }}
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           source ./build.env
           VERSION="${INPUT_VERSION:-$OPENWRT_VERSION}"
           if [ "$VERSION" = latest ]; then
-            VERSION=$(curl -fsSL https://downloads.openwrt.org/.versions.json | jq -r .stable_version)
+            VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://downloads.openwrt.org/.versions.json | jq -r .stable_version)
           fi
           # Release (25.12.6, 25.12.0-rc1) or a release branch snapshot (25.12-SNAPSHOT)
           if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
@@ -62,11 +71,14 @@ jobs:
           case "$PARTSIZE" in ''|*[!0-9]*) echo "::error::rootfs size must be a number"; exit 1 ;; esac
 
           SKIP=false
-          if [ "$EVENT" = schedule ] && \
-             gh release list --limit "$RELEASE_LIMIT" --json tagName --jq '.[].tagName' \
-               | grep -q "^v${VERSION//./\\.}-[0-9][0-9]*\$"; then
-            echo "Release for $VERSION already exists, nothing to do"
-            SKIP=true
+          if [ "$EVENT" = schedule ]; then
+            # List first, search second: a failed lookup must stop the run, not look like
+            # "no release yet" and publish a duplicate.
+            TAGS=$(gh release list --limit "$RELEASE_LIMIT" --json tagName --jq '.[].tagName')
+            if grep -q "^v${VERSION//./\\.}-[0-9][0-9]*\$" <<<"$TAGS"; then
+              echo "Release for $VERSION already exists, nothing to do"
+              SKIP=true
+            fi
           fi
 
           {
@@ -80,12 +92,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "OpenWrt $VERSION, $TARGET/$PROFILE, rootfs ${PARTSIZE} MiB"
 
-      - name: Install Image Builder dependencies
+      # A syntax error here would only show up on the router's first boot
+      - name: Check the setup script
         if: steps.cfg.outputs.skip != 'true'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential file libncurses-dev zlib1g-dev gawk gettext \
-            libssl-dev xsltproc rsync wget unzip python3 python3-setuptools zstd >/dev/null
+          set -euo pipefail
+          shellcheck -s busybox -S warning uci-defaults.sh
+          # The steering script it writes to the router is a heredoc, which ShellCheck skips
+          sed -n "/<<'STEERING_EOF'/,/^STEERING_EOF/p" uci-defaults.sh | sed '1d;$d' > steering.sh
+          [ -s steering.sh ] && shellcheck -s busybox -S warning steering.sh
 
       - name: Download and verify Image Builder
         if: steps.cfg.outputs.skip != 'true'
@@ -95,8 +110,8 @@ jobs:
           T=${{ steps.cfg.outputs.target }}
           BASE="https://downloads.openwrt.org/releases/$V/targets/$T"
           IB="openwrt-imagebuilder-$V-${T/\//-}.Linux-x86_64.tar.zst"
-          curl -fsSLO "$BASE/$IB"
-          curl -fsSL "$BASE/sha256sums" | grep " \*\?$IB\$" | sed 's/ \*/  /' | sha256sum -c -
+          curl -fsSLO --retry 5 --retry-all-errors "$BASE/$IB"
+          curl -fsSL --retry 5 --retry-all-errors "$BASE/sha256sums" | grep " \*\?$IB\$" | sed 's/ \*/  /' | sha256sum -c -
           mkdir ib && tar -I zstd -xf "$IB" -C ib --strip-components=1
           rm "$IB"
 
@@ -135,8 +150,41 @@ jobs:
           (cd out && sha256sum * > sha256sums)
           ls -lh out
 
-      - name: Publish release
+      - name: Verify images
         if: steps.cfg.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          source ./build.env
+          fail() { echo "::error::$*"; exit 1; }
+          for fs in squashfs ext4; do
+            gzip -t out/*-"$fs"-factory.img.gz || fail "$fs factory image is damaged"
+            # sysupgrade refuses an image whose metadata does not list the router's board name
+            ib/staging_dir/host/bin/fwtool -i - out/*-"$fs"-sysupgrade.img.gz \
+              | jq -e --arg d "$DEVICE" '.supported_devices | index($d) != null' >/dev/null \
+              || fail "$fs sysupgrade image does not support $DEVICE"
+          done
+          # Without these the router has no WAN, LAN, login or SQM
+          for p in kmod-r8169 r8169-firmware ppp-mod-pppoe netifd dnsmasq firewall4 dropbear luci-base sqm-scripts kmod-sched-cake; do
+            grep -q "^$p - " out/*.manifest || fail "$p is missing from the image"
+          done
+          for p in $REMOVE_PACKAGES; do
+            if grep -q "^$p - " out/*.manifest; then echo "::warning::$p is in REMOVE_PACKAGES but another package pulled it in"; fi
+          done
+          echo "OK: $(wc -l < "$(ls out/*.manifest)") packages"
+
+      - name: Upload test build
+        if: steps.cfg.outputs.skip != 'true' && env.PUBLISH != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: openwrt-test-build
+          path: out/
+          retention-days: 7
+          compression-level: 0
+
+      - name: Publish release
+        if: steps.cfg.outputs.skip != 'true' && env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           V=${{ steps.cfg.outputs.version }}
@@ -192,7 +240,8 @@ jobs:
   # build per branch per day, none when OpenWrt's branch has not moved.
   snapshot-check:
     if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: write      # gh workflow run (workflow_dispatch works with GITHUB_TOKEN)
@@ -203,7 +252,9 @@ jobs:
         run: |
           set -euo pipefail
           R="$GITHUB_REPOSITORY"
-          for BR in $(gh api "repos/$R/branches?per_page=100" --jq '.[].name | select(startswith("snapshot-"))'); do
+          # Assigned first: a failing command inside "for ... in $(...)" would go unnoticed
+          BRANCHES=$(gh api "repos/$R/branches?per_page=100" --jq '.[].name | select(startswith("snapshot-"))')
+          for BR in $BRANCHES; do
             ENV=$(gh api "repos/$R/contents/build.env?ref=$BR" -H "Accept: application/vnd.github.raw")
             V=$(printf '%s\n' "$ENV" | sed -n 's/^OPENWRT_VERSION="\(.*\)"$/\1/p')
             T=$(printf '%s\n' "$ENV" | sed -n 's/^TARGET="\(.*\)"$/\1/p')
@@ -211,12 +262,12 @@ jobs:
               echo "::warning::$BR: OPENWRT_VERSION/TARGET not a snapshot setup ('$V', '$T'), skipped"
               continue
             fi
-            REV=$(curl -fsSL "https://downloads.openwrt.org/releases/$V/targets/$T/version.buildinfo")
+            REV=$(curl -fsSL --retry 5 --retry-all-errors "https://downloads.openwrt.org/releases/$V/targets/$T/version.buildinfo")
             if ! [[ "$REV" =~ ^r[0-9]+-[0-9a-f]+$ ]]; then
               echo "::warning::$BR: unexpected upstream revision '$REV', skipped"
               continue
             fi
-            HAVE=$(gh release view "v$V" -R "$R" --json name --jq .name 2>/dev/null || true)
+            HAVE=$(gh release list -R "$R" --limit 1000 --json name,tagName --jq ".[] | select(.tagName == \"v$V\") | .name")
             if [ "$HAVE" = "OpenWrt $V $REV" ]; then
               echo "$BR: $REV is already built"
               continue
