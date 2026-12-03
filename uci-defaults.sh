@@ -245,30 +245,6 @@ for opt in ra ra_flags ra_slaac dhcpv6 ra_management ndp; do
     uci -q delete dhcp.lan.$opt
 done
 
-# DNS over HTTPS is no longer part of the setup. https-dns-proxy saves its dnsmasq
-# changes in /etc/config/dhcp (noresolv + server 127.0.0.1#505x); after an upgrade with
-# "Keep settings" to an image without it, those would leave dnsmasq with no upstream.
-# Undo them the way https-dns-proxy's own stop does, unless the proxy is still installed.
-if [ ! -x /etc/init.d/https-dns-proxy ]; then
-    for sec in $(uci -q -X show dhcp | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
-        bak=$(uci -q get dhcp."$sec".doh_backup_noresolv)
-        if [ "$bak" = "-1" ]; then
-            uci -q delete dhcp."$sec".noresolv
-        elif [ -n "$bak" ]; then
-            uci set dhcp."$sec".noresolv="$bak"
-        fi
-        uci -q delete dhcp."$sec".doh_backup_noresolv
-        for v in $(uci -q get dhcp."$sec".doh_server); do
-            uci -q del_list dhcp."$sec".server="$v"
-        done
-        uci -q delete dhcp."$sec".doh_server
-        for v in $(uci -q get dhcp."$sec".doh_backup_server); do
-            uci add_list dhcp."$sec".server="$v"
-        done
-        uci -q delete dhcp."$sec".doh_backup_server
-    done
-fi
-
 # odhcpd: only disable it if it is NOT the DHCPv4 server. If it is (maindhcp=1),
 # disabling it would leave the LAN without DHCP after the IP change.
 if [ "$(uci -q get dhcp.odhcpd.maindhcp)" = "1" ]; then
