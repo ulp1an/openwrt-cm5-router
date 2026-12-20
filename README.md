@@ -146,10 +146,9 @@ echo 'http://10.10.16.1/ariang/#!/settings/rpc/set/http/10.10.16.1/6800/jsonrpc/
 
 ### 5. TRIM (SSDs only)
 
-Linux leaves TRIM off for USB disks. Many USB-SATA enclosures support it anyway; this keeps an SSD fast as it fills up. Find the enclosure's ID with `lsusb` (e.g. `174c:1153` for ASMedia ASM1153) and test it first:
+Linux leaves TRIM off for USB disks. Many USB-SATA enclosures support it anyway; this keeps an SSD fast as it fills up. Find the enclosure's ID with `lsusb` (e.g. `174c:1153` for ASMedia ASM1153) and test it first (`fstrim` is in the image; on older images run `apk update && apk add fstrim`):
 
 ```sh
-apk update && apk add fstrim
 echo unmap > /sys/block/sda/device/scsi_disk/*/provisioning_mode
 fstrim -v /mnt/usb          # "... trimmed" = works; an I/O error = the enclosure cannot TRIM, stop here
 ```
