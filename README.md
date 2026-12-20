@@ -37,6 +37,18 @@ MiniDLNA and Aria2 are off until you enable them in LuCI.
    ifup wan
    ```
 
+4. Optional, from the PC: log in with a key instead of the password. Dropbear reads `/etc/dropbear/authorized_keys`, not `~/.ssh/authorized_keys`, so `ssh-copy-id` does not work:
+
+   ```bash
+   ssh-keygen -t ed25519            # only if ~/.ssh/id_ed25519 does not exist yet
+   cat ~/.ssh/id_ed25519.pub | ssh root@10.10.16.1 'cat >> /etc/dropbear/authorized_keys && chmod 600 /etc/dropbear/authorized_keys'
+   ```
+
+   The key is kept on sysupgrade, not on a clean install.
+
+> [!TIP]
+> After a clean install the router has a new SSH host key and `ssh` refuses to connect with *REMOTE HOST IDENTIFICATION HAS CHANGED*. That is expected: run `ssh-keygen -R 10.10.16.1` on the PC and connect again.
+
 ## Upgrade
 
 In LuCI, open **System → Backup / Flash firmware** and flash `*-squashfs-sysupgrade.img.gz` with **Keep settings** checked.
@@ -46,38 +58,88 @@ In LuCI, open **System → Backup / Flash firmware** and flash `*-squashfs-sysup
 
 ## USB storage and shares
 
-USB disks are not shared automatically.
+USB disks are not mounted at a fixed place or shared automatically. The steps below use `/mnt/usb`; run them over SSH.
 
-1. Mount the disk under **System → Mount Points** (ext4 recommended).
-2. Add a share under **Services → Network Shares**. Keep **Allow guests** off.
-3. Add the users over SSH (LuCI cannot manage them):
+### 1. Prepare the disk
 
-   | | |
-   |---|---|
-   | Add | `ksmbd.adduser -a <name>` |
-   | Change password | `ksmbd.adduser -u <name>` |
-   | Delete | `ksmbd.adduser -d <name>` |
+Check which device the disk is (`sda1` below) and what is on it. **Formatting erases everything on it.**
 
-   Then run `/etc/init.d/ksmbd restart`. Users are kept on sysupgrade, not on a clean install.
+```sh
+block info | grep sd
+mkfs.ext4 -L usbdata -m 0 /dev/sda1
+```
+
+ext4 is recommended: aria2 runs as its own user and needs file permissions, and ext4 recovers well after a power cut. The disk is then not readable when plugged straight into Windows; use the share instead.
+
+### 2. Mount it at a fixed place
+
+```sh
+uci set fstab.usbdata=mount
+uci set fstab.usbdata.uuid="$(block info /dev/sda1 | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')"
+uci set fstab.usbdata.target='/mnt/usb'
+uci set fstab.usbdata.options='noatime'
+uci set fstab.usbdata.enabled='1'
+uci commit fstab
+mkdir -p /mnt/usb && block mount
+df -h /mnt/usb
+```
+
+Mounted by UUID, so the disk lands on `/mnt/usb` whatever port it is in. Same as **System → Mount Points** in LuCI.
+
+### 3. Share it (KSMBD)
+
+```sh
+uci set ksmbd.usb=share
+uci set ksmbd.usb.name='usb'
+uci set ksmbd.usb.path='/mnt/usb'
+uci set ksmbd.usb.read_only='no'
+uci set ksmbd.usb.guest_ok='no'
+uci set ksmbd.usb.browseable='yes'
+uci set ksmbd.usb.force_root='1'
+uci set ksmbd.usb.create_mask='0664'
+uci set ksmbd.usb.dir_mask='0775'
+uci commit ksmbd
+```
+
+The share is also editable under **Services → Network Shares**. Users can only be managed over SSH:
+
+| | |
+|---|---|
+| Add | `ksmbd.adduser -a <name>` |
+| Change password | `ksmbd.adduser -u <name>` |
+| Delete | `ksmbd.adduser -d <name>` |
+
+Then run `/etc/init.d/ksmbd restart`. Open the share as `\\10.10.16.1\usb` (Windows) or `smb://10.10.16.1/usb` (Linux). Users are kept on sysupgrade, not on a clean install.
 
 > [!NOTE]
 > With **Force Root** on, every user can delete the files aria2 downloads, but **Allowed users** is ignored: anyone with an account can open the share.
 
-### Aria2
+### 4. Aria2
 
 HTTPS certificates, 8 connections per server and a random RPC token are set on first boot. The rest needs the disk:
 
-1. Create the download folder and give it to the `aria2` user (over SSH):
+```sh
+mkdir -p /mnt/usb/downloads /mnt/usb/.aria2
+chown aria2:aria2 /mnt/usb/downloads /mnt/usb/.aria2
+uci set aria2.main.dir='/mnt/usb/downloads'
+uci set aria2.main.config_dir='/mnt/usb/.aria2'     # keeps the download list across reboots
+uci set aria2.main.file_allocation='falloc'         # less fragmentation on ext4
+uci set aria2.main.enabled='1'
+uci commit aria2
+/etc/init.d/aria2 enable
+/etc/init.d/aria2 restart
+```
 
-   ```sh
-   mkdir -p /mnt/usb/downloads /mnt/usb/.aria2
-   chown aria2:aria2 /mnt/usb/downloads /mnt/usb/.aria2
-   ```
+Then open **Services → AriaNG** and enter the RPC token under **AriaNg Settings → RPC → Aria2 RPC Secret Token** (show it with `uci get aria2.main.rpc_secret`). AriaNG keeps it in the browser, so every browser needs it once. Instead of typing it, run this on a Linux or macOS PC and open the link it prints (the router has no `base64` tool):
 
-2. In **Services → Aria2**: tick **Enabled**, set **Download directory** to `/mnt/usb/downloads` and **Config file directory** to `/mnt/usb/.aria2` (otherwise the download list is lost on reboot).
-3. Open AriaNG and enter the RPC token (**AriaNg Settings → RPC → Secret Token**). Show it with `uci get aria2.main.rpc_secret`.
+```sh
+echo 'http://10.10.16.1/ariang/#!/settings/rpc/set/http/10.10.16.1/6800/jsonrpc/'"$(ssh root@10.10.16.1 uci get aria2.main.rpc_secret | tr -d '\n' | base64 | tr -d '\n=' | tr '+/' '-_')"
+```
 
-`/mnt/usb` is an example: use the mount point you chose.
+**Removing a download:** pick *remove task and files*. A half-downloaded file left behind blocks downloading the same file again (aria2 error 10).
+
+> [!WARNING]
+> **Slow USB sticks:** 8 connections can download far faster than a cheap stick writes (one stick here wrote ~9 MB/s). The router then holds up to ~650 MB in RAM and aria2 waits for the disk: AriaNG shows *Connecting* for a minute or so, downloads continue. Routing is not affected. To avoid it, cap the speed near the disk's write speed (`uci set aria2.main.max_overall_download_limit='8M'`) or use a USB SSD.
 
 ## Build your own
 
@@ -103,6 +165,11 @@ Fork the repo, enable Actions and edit:
 | High latency under load | Lower the SQM speeds |
 | CPU maxed out at 1 Gbps | Turn on software flow offloading under **Network → Firewall** |
 | Setup went wrong | `cat /tmp/setup.log` (lost on reboot) |
+| SSH: *REMOTE HOST IDENTIFICATION HAS CHANGED* after a clean install | `ssh-keygen -R 10.10.16.1` on the PC |
+| AriaNG: *Authorization Failed* | Enter the RPC token in AriaNG (see Aria2) |
+| AriaNG stuck on *Connecting* | aria2 is waiting for a slow disk (see the Aria2 warning), or not running: `logread \| grep aria2` |
+| aria2: *Download aborted*, error 10 | A leftover partial file with the same name: delete it and its `.aria2` file |
+| USB disk not mounted | `block info`, `logread \| grep -i -E 'block\|mount'` |
 
 ## License
 
