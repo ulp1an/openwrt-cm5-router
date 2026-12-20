@@ -176,7 +176,7 @@ echo '30 4 * * 0 fstrim /mnt/usb' >> /etc/crontabs/root          # Sundays 04:30
 /etc/init.d/cron enable && /etc/init.d/cron restart
 ```
 
-Check after a reboot: `cat /sys/block/sda/device/scsi_disk/*/provisioning_mode` shows `unmap`, and `logread | grep usb-trim` shows *TRIM on*.
+Check after a reboot: `cat /sys/block/sda/device/scsi_disk/*/provisioning_mode` shows `unmap` (Linux leaves it at `full`). `logread | grep usb-trim` shows *TRIM on* only when the disk is plugged in later: at boot the disk appears before the system log starts.
 
 ## Build your own
 
