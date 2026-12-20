@@ -267,8 +267,12 @@ fi
 # 8. ARIA2
 # aria2 runs in a procd jail that only sees the files named in its config: without the
 # CA bundle every HTTPS download fails ("unable to get local issuer certificate").
+# 8 connections per server, file split into 8 parts (default 1 / 5): a single HTTP
+# connection to a mirror often tops out far below 1 Gbit.
 if uci -q get aria2.main >/dev/null; then
     uci set aria2.main.ca_certificate='/etc/ssl/certs/ca-certificates.crt'
+    uci set aria2.main.max_connection_per_server='8'
+    uci set aria2.main.split='8'
 fi
 
 # 9. COMMIT
