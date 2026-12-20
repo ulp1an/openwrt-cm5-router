@@ -62,12 +62,15 @@ USB disks are not mounted at a fixed place or shared automatically. The steps be
 
 ### 1. Prepare the disk
 
-Check which device the disk is (`sda1` below) and what is on it. **Formatting erases everything on it.**
+Check which device the disk is (`sda` below) and what is on it. **This erases everything on the disk.**
 
 ```sh
 block info | grep sd
+printf 'g\nn\n1\n\n\nw\n' | fdisk /dev/sda     # new GPT table with one partition (sda1)
 mkfs.ext4 -L usbdata -m 0 /dev/sda1
 ```
+
+The `fdisk` line is needed when the disk has several partitions (e.g. an old macOS or Windows disk); a disk that already has a single `sda1` can skip it.
 
 ext4 is recommended: aria2 runs as its own user and needs file permissions, and ext4 recovers well after a power cut. The disk is then not readable when plugged straight into Windows; use the share instead.
 
@@ -140,6 +143,40 @@ echo 'http://10.10.16.1/ariang/#!/settings/rpc/set/http/10.10.16.1/6800/jsonrpc/
 
 > [!WARNING]
 > **Slow USB sticks:** 8 connections can download far faster than a cheap stick writes (one stick here wrote ~9 MB/s). The router then holds up to ~650 MB in RAM and aria2 waits for the disk: AriaNG shows *Connecting* for a minute or so, downloads continue. Routing is not affected. To avoid it, cap the speed near the disk's write speed (`uci set aria2.main.max_overall_download_limit='8M'`) or use a USB SSD.
+
+### 5. TRIM (SSDs only)
+
+Linux leaves TRIM off for USB disks. Many USB-SATA enclosures support it anyway; this keeps an SSD fast as it fills up. Find the enclosure's ID with `lsusb` (e.g. `174c:1153` for ASMedia ASM1153) and test it first:
+
+```sh
+apk update && apk add fstrim
+echo unmap > /sys/block/sda/device/scsi_disk/*/provisioning_mode
+fstrim -v /mnt/usb          # "... trimmed" = works; an I/O error = the enclosure cannot TRIM, stop here
+```
+
+The setting is lost on every reboot and replug. To keep it, set it whenever the disk appears and trim once a week (put your enclosure's ID in `BRIDGES`):
+
+```sh
+cat > /etc/hotplug.d/block/30-usb-trim <<'EOF'
+#!/bin/sh
+BRIDGES="174c:1153"
+[ "$ACTION" = add ] && [ "$DEVTYPE" = disk ] || exit 0
+case "$DEVNAME" in sd[a-z]*) ;; *) exit 0 ;; esac
+d=$(readlink -f "/sys/block/$DEVNAME/device")
+while [ -n "$d" ] && [ "$d" != / ]; do [ -f "$d/idVendor" ] && break; d=${d%/*}; done
+[ -f "$d/idVendor" ] || exit 0
+id="$(cat "$d/idVendor"):$(cat "$d/idProduct")"
+case " $BRIDGES " in *" $id "*) ;; *) exit 0 ;; esac
+for f in /sys/block/"$DEVNAME"/device/scsi_disk/*/provisioning_mode; do
+    [ "$(cat "$f")" = unmap ] || { echo unmap > "$f" && logger -t usb-trim "$DEVNAME ($id): TRIM on"; }
+done
+EOF
+echo /etc/hotplug.d/block/30-usb-trim >> /etc/sysupgrade.conf    # keep it on sysupgrade
+echo '30 4 * * 0 fstrim /mnt/usb' >> /etc/crontabs/root          # Sundays 04:30
+/etc/init.d/cron enable && /etc/init.d/cron restart
+```
+
+Check after a reboot: `cat /sys/block/sda/device/scsi_disk/*/provisioning_mode` shows `unmap`, and `logread | grep usb-trim` shows *TRIM on*.
 
 ## Build your own
 
