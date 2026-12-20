@@ -119,7 +119,7 @@ Then run `/etc/init.d/ksmbd restart`. Open the share as `\\10.10.16.1\usb` (Wind
 
 ### 4. Aria2
 
-HTTPS certificates, 8 connections per server and a random RPC token are set on first boot. The rest needs the disk:
+HTTPS certificates and 8 connections per server are set on first boot. The rest needs the disk:
 
 ```sh
 mkdir -p /mnt/usb/downloads /mnt/usb/.aria2
@@ -133,11 +133,7 @@ uci commit aria2
 /etc/init.d/aria2 restart
 ```
 
-Then open **Services → AriaNG** and enter the RPC token under **AriaNg Settings → RPC → Aria2 RPC Secret Token** (show it with `uci get aria2.main.rpc_secret`). AriaNG keeps it in the browser, so every browser needs it once. Instead of typing it, run this on a Linux or macOS PC and open the link it prints (the router has no `base64` tool):
-
-```sh
-echo 'http://10.10.16.1/ariang/#!/settings/rpc/set/http/10.10.16.1/6800/jsonrpc/'"$(ssh root@10.10.16.1 uci get aria2.main.rpc_secret | tr -d '\n' | base64 | tr -d '\n=' | tr '+/' '-_')"
-```
+Then open **Services → AriaNG**. There is no login: aria2 is reachable from the LAN only.
 
 **Removing a download:** pick *remove task and files*. A half-downloaded file left behind blocks downloading the same file again (aria2 error 10).
 
@@ -211,7 +207,6 @@ Fork the repo, enable Actions and edit:
 | CPU maxed out at 1 Gbps | Turn on software flow offloading under **Network → Firewall** |
 | Setup went wrong | `cat /tmp/setup.log` (lost on reboot) |
 | SSH: *REMOTE HOST IDENTIFICATION HAS CHANGED* after a clean install | `ssh-keygen -R 10.10.16.1` on the PC |
-| AriaNG: *Authorization Failed* | Enter the RPC token in AriaNG (see Aria2) |
 | AriaNG stuck on *Connecting* | aria2 is waiting for a slow disk (see the Aria2 warning), or not running: `logread \| grep aria2` |
 | aria2: *Download aborted*, error 10 | A leftover partial file with the same name: delete it and its `.aria2` file |
 | USB disk not mounted | `block info`, `logread \| grep -i -E 'block\|mount'` |
