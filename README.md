@@ -123,7 +123,7 @@ mkdir -p /mnt/usb/downloads /mnt/usb/.aria2
 chown aria2:aria2 /mnt/usb/downloads /mnt/usb/.aria2
 uci set aria2.main.dir='/mnt/usb/downloads'
 uci set aria2.main.config_dir='/mnt/usb/.aria2'     # keeps the download list across reboots
-uci set aria2.main.file_allocation='falloc'         # less fragmentation on ext4
+uci set aria2.main.file_allocation='falloc'         # less fragmentation; ext4/f2fs/btrfs/xfs only, use 'none' on exFAT/FAT
 uci set aria2.main.enabled='1'
 uci commit aria2
 /etc/init.d/aria2 enable
