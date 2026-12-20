@@ -35,8 +35,6 @@ jobs:
     permissions:
       contents: write     # publish releases; the token is only handed to the steps that call gh
     env:
-      # Release lookups (skip check and build numbering) must see the same list
-      RELEASE_LIMIT: 1000
       # Any other branch gives a test build: workflow artifact, no release
       PUBLISH: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/snapshot-') }}
     steps:
@@ -74,7 +72,7 @@ jobs:
           if [ "$EVENT" = schedule ]; then
             # List first, search second: a failed lookup must stop the run, not look like
             # "no release yet" and publish a duplicate.
-            TAGS=$(gh release list --limit "$RELEASE_LIMIT" --json tagName --jq '.[].tagName')
+            TAGS=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
             if grep -qx "v${VERSION//./\\.}" <<<"$TAGS"; then
               echo "Release for $VERSION already exists, nothing to do"
               SKIP=true

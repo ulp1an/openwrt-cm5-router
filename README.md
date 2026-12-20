@@ -53,7 +53,7 @@ MiniDLNA and Aria2 are off until you enable them in LuCI.
 
 In LuCI, open **System → Backup / Flash firmware** and flash `*-squashfs-sysupgrade.img.gz` with **Keep settings** checked.
 
-- **Reset to this repo's values:** LAN IP, DHCP pool, WAN VLAN and DNS, SQM, flow offloading, hostname, timezone, SSH interface. Change these in the repo, not in LuCI.
+- **Reset to this repo's values:** LAN IP, DHCP pool, WAN VLAN and DNS, SQM, hostname, timezone, SSH interface, aria2 connections and certificate. Change these in the repo, not in LuCI.
 - **Kept:** passwords, PPPoE login, port forwards, firewall rules, static leases, WireGuard, shares.
 
 ## USB storage and shares
@@ -129,7 +129,6 @@ uci set aria2.main.config_dir='/mnt/usb/.aria2'     # keeps the download list ac
 uci set aria2.main.file_allocation='falloc'         # less fragmentation; ext4/f2fs/btrfs/xfs only, use 'none' on exFAT/FAT
 uci set aria2.main.enabled='1'
 uci commit aria2
-/etc/init.d/aria2 enable
 /etc/init.d/aria2 restart
 ```
 
@@ -142,7 +141,7 @@ Then open **Services → AriaNG**. There is no login: aria2 is reachable from th
 
 ### 5. TRIM (SSDs only)
 
-Linux leaves TRIM off for USB disks. Many USB-SATA enclosures support it anyway; this keeps an SSD fast as it fills up. Find the enclosure's ID with `lsusb` (e.g. `174c:1153` for ASMedia ASM1153) and test it first (`fstrim` is in the image; on older images run `apk update && apk add fstrim`):
+Linux leaves TRIM off for USB disks. Many USB-SATA enclosures support it anyway; this keeps an SSD fast as it fills up. Find the enclosure's ID with `lsusb` (e.g. `174c:1153` for ASMedia ASM1153) and test it first:
 
 ```sh
 echo unmap > /sys/block/sda/device/scsi_disk/*/provisioning_mode
@@ -177,7 +176,7 @@ q=/sys/block/$DEVNAME/queue
 EOF
 echo /etc/hotplug.d/block/30-usb-trim >> /etc/sysupgrade.conf    # keep it on sysupgrade
 echo '30 4 * * 0 fstrim /mnt/usb' >> /etc/crontabs/root          # Sundays 04:30
-/etc/init.d/cron enable && /etc/init.d/cron restart
+/etc/init.d/cron restart
 ```
 
 Check after a reboot with `lsblk --discard /dev/sda`: **DISC-MAX** shows the bridge's limit (`2G` on the ASM1153); `0B` means TRIM is off. The script only turns TRIM on when the bridge reports UNMAP support, so a wrong ID in `BRIDGES` leaves the disk as it was. `logread | grep usb-trim` shows what it did, but only for disks plugged in after boot: at boot the disk appears before the system log starts.
