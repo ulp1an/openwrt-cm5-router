@@ -264,8 +264,15 @@ if uci -q get dropbear.@dropbear[0] >/dev/null; then
     uci set dropbear.@dropbear[0].Interface='lan'
 fi
 
-# 8. COMMIT
-for cfg in network dhcp firewall system sqm dropbear; do
+# 8. ARIA2
+# aria2 runs in a procd jail that only sees the files named in its config: without the
+# CA bundle every HTTPS download fails ("unable to get local issuer certificate").
+if uci -q get aria2.main >/dev/null; then
+    uci set aria2.main.ca_certificate='/etc/ssl/certs/ca-certificates.crt'
+fi
+
+# 9. COMMIT
+for cfg in network dhcp firewall system sqm dropbear aria2; do
     [ -f /etc/config/$cfg ] && uci commit $cfg
 done
 
@@ -275,7 +282,7 @@ else
     echo "WARNING: sqm-scripts not installed (luci-app-sqm missing?), SQM will not run"
 fi
 
-# 9. APPLY (live system only)
+# 10. APPLY (live system only)
 # During first boot uci-defaults runs before netifd; services start normally afterwards.
 if pidof netifd >/dev/null; then
     [ -x /etc/init.d/sysctl ] && /etc/init.d/sysctl restart
