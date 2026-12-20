@@ -23,9 +23,6 @@ OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit E
 
 MiniDLNA and Aria2 are off until you enable them in LuCI.
 
-> [!NOTE]
-> USB disks are not shared automatically. Add a share and a user under **Services → Network Shares** (users: `ksmbd.adduser -a <name>` over SSH).
-
 ## Install
 
 1. Download `*-squashfs-factory.img.gz` from the [latest release](https://github.com/ulp1an/openwrt-cm5-router/releases/latest) and write it to the SD card.
@@ -46,6 +43,27 @@ In LuCI, open **System → Backup / Flash firmware** and flash `*-squashfs-sysup
 
 - **Reset to this repo's values:** LAN IP, DHCP pool, WAN VLAN and DNS, SQM, flow offloading, hostname, timezone, SSH interface. Change these in the repo, not in LuCI.
 - **Kept:** passwords, PPPoE login, port forwards, firewall rules, static leases, WireGuard, shares.
+
+## USB storage and shares
+
+USB disks are not shared automatically.
+
+1. Mount the disk under **System → Mount Points** (ext4 recommended).
+2. Add a share under **Services → Network Shares**. Keep **Allow guests** off.
+3. Add the users over SSH (LuCI cannot manage them):
+
+   | | |
+   |---|---|
+   | Add | `ksmbd.adduser -a <name>` |
+   | Change password | `ksmbd.adduser -u <name>` |
+   | Delete | `ksmbd.adduser -d <name>` |
+
+   Then run `/etc/init.d/ksmbd restart`. Users are kept on sysupgrade, not on a clean install.
+
+> [!NOTE]
+> With **Force Root** on, every user can delete the files aria2 downloads, but **Allowed users** is ignored: anyone with an account can open the share.
+
+**Aria2:** enable it in LuCI and set the download folder to a directory on the disk. The RPC token is in `uci get aria2.main.rpc_secret`.
 
 ## Build your own
 
