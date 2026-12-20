@@ -24,7 +24,7 @@ OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit E
 MiniDLNA and Aria2 are off until you enable them in LuCI.
 
 > [!NOTE]
-> Mounted USB disks are shared on the LAN **read-only, without a password**. To prevent that, remove `ksmbd-hotplug` from `apk-list.txt` and build your own image.
+> USB disks are not shared automatically. Add a share and a user under **Services → Network Shares** (users: `ksmbd.adduser -a <name>` over SSH).
 
 ## Install
 
