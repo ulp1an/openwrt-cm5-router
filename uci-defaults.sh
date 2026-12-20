@@ -43,13 +43,13 @@ dev_section() {
 # Written by this script so it is self-contained: the OpenWrt Firmware Selector only
 # accepts a single uci-defaults script, no extra files. Quoted heredocs: nothing expands.
 #
-# RPS + IRQ pinning go into OpenWrt's platform hook for packet steering. Since 24.10,
+# RPS + IRQ pinning go into OpenWrt's platform hook for packet steering:
 # /etc/init.d/packet_steering re-runs steering 1 s after every interface event and on
-# every network/firewall reload; with packet_steering='0' its own script writes
-# rps_cpus=0 everywhere, which would undo tuning applied anywhere else.
+# every network/firewall reload, and OpenWrt's own steering script would rewrite the RPS
+# masks each time, undoing tuning applied anywhere else.
 # When /usr/libexec/platform/packet-steering.sh exists the service runs it instead, so
 # the tuning is re-applied on every one of those runs.
-mkdir -p /usr/libexec/platform /etc/sysctl.d
+mkdir -p /usr/libexec/platform
 cat > /usr/libexec/platform/packet-steering.sh <<'STEERING_EOF'
 #!/bin/sh
 #
@@ -96,7 +96,6 @@ done
 exit 0
 STEERING_EOF
 chmod 0755 /usr/libexec/platform/packet-steering.sh
-[ -x /etc/init.d/packet_steering ] && /etc/init.d/packet_steering enable
 
 cat > /etc/sysctl.d/90-net-tuning.conf <<'SYSCTL_EOF'
 # Written by the openwrt-cm5-router setup (uci-defaults), applied at every boot.
@@ -123,7 +122,7 @@ uci set network.lan.netmask="$LAN_NETMASK"
 # Existing username/password (re-run on a live system) are left untouched.
 WAN_DEV=eth1
 [ -n "$WAN_VLAN" ] && WAN_DEV="eth1.$WAN_VLAN"
-uci -q get network.wan >/dev/null || uci set network.wan=interface
+uci set network.wan=interface
 uci set network.wan.proto='pppoe'
 uci set network.wan.device="$WAN_DEV"
 uci set network.wan.ipv6='0'
@@ -153,36 +152,16 @@ rm -f "$BOARD_TMP"
     board_config_flush
 ) && [ -s "$BOARD_TMP" ] && mv "$BOARD_TMP" /etc/board.json || echo "WARNING: could not update /etc/board.json"
 
-# 2. PERFORMANCE
-# RPS and IRQ pinning: /usr/libexec/platform/packet-steering.sh (step 0), which the
-# packet_steering service runs instead of OpenWrt's generic steering, whatever this
-# option says. '0' just records that the generic algorithm is not used. Kernel limits:
-# /etc/sysctl.d/90-net-tuning.conf (step 0).
-uci set network.globals=globals
-uci set network.globals.packet_steering='0'
-uci -q delete network.globals.steering_flows
-
-# Flow offloading off so every packet goes through the full stack.
-# (Software offloading can coexist with SQM; see README if CPU load is too high.)
-uci set firewall.@defaults[0].flow_offloading='0'
-uci set firewall.@defaults[0].flow_offloading_hw='0'
-
+# 2. FIREWALL
 # MSS clamping on the WAN zone: PPPoE lowers the MTU to 1492 (stock default, made explicit)
 WAN_ZONE=$(uci -q -X show firewall | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p" | head -n1)
 [ -n "$WAN_ZONE" ] && uci set firewall."$WAN_ZONE".mtu_fix='1'
-
-# irqbalance would undo the manual IRQ pinning
-if [ -x /etc/init.d/irqbalance ]; then
-    /etc/init.d/irqbalance stop
-    /etc/init.d/irqbalance disable
-fi
 
 # 3. SQM (FTTH plan 1000/50 Mbps, shaped to 950/50)
 # Upload measures ~55 Mbps (the ISP provisions a little above the plan), so 50 is ~90%
 # of the real rate. If your upload measures only ~50 with SQM off, use ~45000 instead.
 # Shaped on the PPP device 'pppoe-wan', not on eth1: on eth1 cake would see PPPoE frames
 # and its 'nat' lookup (per-host fairness on download) would not work.
-[ -f /etc/config/sqm ] || touch /etc/config/sqm
 uci -q delete sqm.eth1      # disabled example section shipped by sqm-scripts
 uci -q delete sqm.wan
 uci set sqm.wan=queue
@@ -207,11 +186,7 @@ uci set sqm.wan.tcMPU='84'
 #   ack-filter    -> drop redundant ACKs on the narrow upload side (egress only)
 #   ingress       -> (download side) count dropped packets against the shaper, the
 #                    recommended cake mode when shaping on the IFB after the bottleneck
-# squash_dscp/squash_ingress: with piece_of_cake (always 'besteffort') they only add
-# 'wash' / 'besteffort' to the ingress cake, which the options below already contain.
 uci set sqm.wan.qdisc_advanced='1'
-uci set sqm.wan.squash_dscp='1'
-uci set sqm.wan.squash_ingress='1'
 uci set sqm.wan.qdisc_really_really_advanced='1'
 uci set sqm.wan.iqdisc_opts='nat wash dual-dsthost ingress'
 uci set sqm.wan.eqdisc_opts='nat wash dual-srchost ack-filter'
@@ -239,18 +214,6 @@ if [ -n "$WAN_VLAN" ]; then
 fi
 # wan6 is gone; drop it from the firewall's wan zone as well
 [ -n "$WAN_ZONE" ] && uci -q del_list firewall."$WAN_ZONE".network='wan6'
-for opt in ra ra_flags ra_slaac dhcpv6 ra_management ndp; do
-    uci -q delete dhcp.lan.$opt
-done
-
-# odhcpd: only disable it if it is NOT the DHCPv4 server. If it is (maindhcp=1),
-# disabling it would leave the LAN without DHCP after the IP change.
-if [ "$(uci -q get dhcp.odhcpd.maindhcp)" = "1" ]; then
-    echo "odhcpd is the DHCPv4 server (maindhcp=1); leaving it enabled"
-elif [ -x /etc/init.d/odhcpd ]; then
-    /etc/init.d/odhcpd stop
-    /etc/init.d/odhcpd disable
-fi
 
 # 6. SYSTEM & TIME (UTC+3)
 uci set system.@system[0].hostname="$ROUTER_HOSTNAME"
@@ -258,7 +221,6 @@ uci set system.@system[0].zonename='Europe/Istanbul'
 uci set system.@system[0].timezone='<+03>-3'
 
 # 7. SECURITY: SSH ONLY ON LAN
-# Anonymous-section syntax works whether the section is named 'main' or not.
 # The option is 'Interface' (capital I); dropbear's init re-binds on every lan ifup.
 if uci -q get dropbear.@dropbear[0] >/dev/null; then
     uci set dropbear.@dropbear[0].Interface='lan'
@@ -273,23 +235,12 @@ if uci -q get aria2.main >/dev/null; then
     uci set aria2.main.ca_certificate='/etc/ssl/certs/ca-certificates.crt'
     uci set aria2.main.max_connection_per_server='8'
     uci set aria2.main.split='8'
-    # RPC without login (aria2 is reachable from the LAN only): AriaNG keeps a token in
-    # the browser and loses it with the site data. Set to 'none' explicitly, as saving the
-    # LuCI aria2 page would write it anyway.
-    uci -q delete aria2.main.rpc_secret
-    uci set aria2.main.rpc_auth_method='none'
 fi
 
 # 9. COMMIT
 for cfg in network dhcp firewall system sqm dropbear aria2; do
     [ -f /etc/config/$cfg ] && uci commit $cfg
 done
-
-if [ -x /etc/init.d/sqm ]; then
-    /etc/init.d/sqm enable
-else
-    echo "WARNING: sqm-scripts not installed (luci-app-sqm missing?), SQM will not run"
-fi
 
 # 10. APPLY (live system only)
 # During first boot uci-defaults runs before netifd; services start normally afterwards.
