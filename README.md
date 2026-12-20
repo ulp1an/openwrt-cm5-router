@@ -53,7 +53,7 @@ MiniDLNA and Aria2 are off until you enable them in LuCI.
 
 In LuCI, open **System → Backup / Flash firmware** and flash `*-squashfs-sysupgrade.img.gz` with **Keep settings** checked.
 
-- **Reset to this repo's values:** LAN IP, DHCP pool, WAN VLAN and DNS, SQM, hostname, timezone, SSH interface, aria2 connections and certificate. Change these in the repo, not in LuCI.
+- **Reset to this repo's values:** LAN IP, DHCP pool, WAN VLAN and DNS, SQM, hostname, timezone, SSH interface, aria2 connections, seeding and certificate. Change these in the repo, not in LuCI.
 - **Kept:** passwords, PPPoE login, port forwards, firewall rules, static leases, WireGuard, shares.
 
 ## USB storage and shares
@@ -119,7 +119,7 @@ Then run `/etc/init.d/ksmbd restart`. Open the share as `\\10.10.16.1\usb` (Wind
 
 ### 4. Aria2
 
-HTTPS certificates and 8 connections per server are set on first boot. The rest needs the disk:
+HTTPS certificates, 8 connections per server and no seeding after a torrent finishes are set on first boot. The rest needs the disk:
 
 ```sh
 mkdir -p /mnt/usb/downloads /mnt/usb/.aria2
