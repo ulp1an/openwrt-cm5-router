@@ -273,6 +273,17 @@ if uci -q get aria2.main >/dev/null; then
     uci set aria2.main.ca_certificate='/etc/ssl/certs/ca-certificates.crt'
     uci set aria2.main.max_connection_per_server='8'
     uci set aria2.main.split='8'
+    # RPC token: without one anybody on the LAN can start downloads through AriaNG.
+    # Generated here on the router (never in this public script), kept if already set.
+    # Read it with: uci get aria2.main.rpc_secret
+    if [ -z "$(uci -q get aria2.main.rpc_secret)" ]; then
+        ARIA2_SECRET=$(hexdump -n 16 -e '16/1 "%02x"' /dev/urandom 2>/dev/null)
+        if [ ${#ARIA2_SECRET} -eq 32 ]; then
+            uci set aria2.main.rpc_secret="$ARIA2_SECRET"
+        else
+            echo "WARNING: could not generate an aria2 RPC token; set one in LuCI"
+        fi
+    fi
 fi
 
 # 9. COMMIT
