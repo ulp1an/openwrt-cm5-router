@@ -169,13 +169,18 @@ case " $BRIDGES " in *" $id "*) ;; *) exit 0 ;; esac
 for f in /sys/block/"$DEVNAME"/device/scsi_disk/*/provisioning_mode; do
     [ "$(cat "$f")" = unmap ] || { echo unmap > "$f" && logger -t usb-trim "$DEVNAME ($id): TRIM on"; }
 done
+# Limit one TRIM command to what the bridge reports (Block Limits VPD page, bytes 20-23)
+q=/sys/block/$DEVNAME/queue
+hex=$(dd if="/sys/block/$DEVNAME/device/vpd_pgb0" bs=1 skip=20 count=4 2>/dev/null | hexdump -e '4/1 "%02x"')
+[ ${#hex} -eq 8 ] && [ $((0x$hex)) -gt 0 ] && [ $((0x$hex)) -lt 4294967295 ] &&
+    echo $((0x$hex * $(cat "$q/logical_block_size"))) > "$q/discard_max_bytes"
 EOF
 echo /etc/hotplug.d/block/30-usb-trim >> /etc/sysupgrade.conf    # keep it on sysupgrade
 echo '30 4 * * 0 fstrim /mnt/usb' >> /etc/crontabs/root          # Sundays 04:30
 /etc/init.d/cron enable && /etc/init.d/cron restart
 ```
 
-Check after a reboot: `cat /sys/block/sda/device/scsi_disk/*/provisioning_mode` shows `unmap` (Linux leaves it at `full`). `logread | grep usb-trim` shows *TRIM on* only when the disk is plugged in later: at boot the disk appears before the system log starts.
+Check after a reboot: `cat /sys/block/sda/device/scsi_disk/*/provisioning_mode` shows `unmap` (Linux leaves it at `full`), and `cat /sys/block/sda/queue/discard_max_bytes` shows the bridge's limit (2147450880 on the ASM1153) instead of the kernel's 4294966784. `logread | grep usb-trim` shows *TRIM on* only when the disk is plugged in later: at boot the disk appears before the system log starts.
 
 ## Build your own
 
