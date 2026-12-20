@@ -46,9 +46,9 @@ dev_section() {
 # RPS + IRQ pinning go into OpenWrt's platform hook for packet steering. Since 24.10,
 # /etc/init.d/packet_steering re-runs steering 1 s after every interface event and on
 # every network/firewall reload; with packet_steering='0' its own script writes
-# rps_cpus=0 everywhere, which silently undid any tuning applied from a hotplug script.
+# rps_cpus=0 everywhere, which would undo tuning applied anywhere else.
 # When /usr/libexec/platform/packet-steering.sh exists the service runs it instead, so
-# the tuning is re-applied by the very service that used to reset it.
+# the tuning is re-applied on every one of those runs.
 mkdir -p /usr/libexec/platform /etc/sysctl.d
 cat > /usr/libexec/platform/packet-steering.sh <<'STEERING_EOF'
 #!/bin/sh
@@ -96,8 +96,6 @@ done
 exit 0
 STEERING_EOF
 chmod 0755 /usr/libexec/platform/packet-steering.sh
-# Hotplug script used by earlier versions of this setup (its tuning was reset, see above)
-rm -f /etc/hotplug.d/iface/99-net-tuning
 [ -x /etc/init.d/packet_steering ] && /etc/init.d/packet_steering enable
 
 cat > /etc/sysctl.d/90-net-tuning.conf <<'SYSCTL_EOF'
@@ -185,7 +183,7 @@ fi
 # Shaped on the PPP device 'pppoe-wan', not on eth1: on eth1 cake would see PPPoE frames
 # and its 'nat' lookup (per-host fairness on download) would not work.
 [ -f /etc/config/sqm ] || touch /etc/config/sqm
-uci -q delete sqm.eth1      # section name used by older versions of this script
+uci -q delete sqm.eth1      # disabled example section shipped by sqm-scripts
 uci -q delete sqm.wan
 uci set sqm.wan=queue
 uci set sqm.wan.enabled='1'
@@ -264,7 +262,6 @@ uci set system.@system[0].timezone='<+03>-3'
 # The option is 'Interface' (capital I); dropbear's init re-binds on every lan ifup.
 if uci -q get dropbear.@dropbear[0] >/dev/null; then
     uci set dropbear.@dropbear[0].Interface='lan'
-    uci -q delete dropbear.@dropbear[0].interface   # unknown lowercase leftover from older versions of this script
 fi
 
 # 8. COMMIT
