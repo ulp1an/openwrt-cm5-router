@@ -63,7 +63,21 @@ USB disks are not shared automatically.
 > [!NOTE]
 > With **Force Root** on, every user can delete the files aria2 downloads, but **Allowed users** is ignored: anyone with an account can open the share.
 
-**Aria2:** enable it in LuCI and set the download folder to a directory on the disk. The RPC token is in `uci get aria2.main.rpc_secret`.
+### Aria2
+
+HTTPS certificates, 8 connections per server and a random RPC token are set on first boot. The rest needs the disk:
+
+1. Create the download folder and give it to the `aria2` user (over SSH):
+
+   ```sh
+   mkdir -p /mnt/usb/downloads /mnt/usb/.aria2
+   chown aria2:aria2 /mnt/usb/downloads /mnt/usb/.aria2
+   ```
+
+2. In **Services → Aria2**: tick **Enabled**, set **Download directory** to `/mnt/usb/downloads` and **Config file directory** to `/mnt/usb/.aria2` (otherwise the download list is lost on reboot).
+3. Open AriaNG and enter the RPC token (**AriaNg Settings → RPC → Secret Token**). Show it with `uci get aria2.main.rpc_secret`.
+
+`/mnt/usb` is an example: use the mount point you chose.
 
 ## Build your own
 
