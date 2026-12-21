@@ -1,7 +1,7 @@
 # OpenWrt for Raspberry Pi CM5
 
 <p align="center">
-  <img src="docs/cm5-dual-eth-mini.png" width="880" alt="Waveshare CM5-DUAL-ETH-MINI in its metal case, next to the bare board with a Compute Module 5 Lite. ETH0 is LAN, ETH1 is WAN.">
+  <img src="docs/banner.png" width="880" alt="OpenWrt for Raspberry Pi CM5 on the Waveshare CM5-DUAL-ETH-MINI. WAN is eth1, LAN is eth0.">
 </p>
 
 [![Build](https://img.shields.io/github/actions/workflow/status/ulp1an/openwrt-cm5-router/build.yml?branch=main&label=build)](https://github.com/ulp1an/openwrt-cm5-router/actions/workflows/build.yml)
@@ -10,6 +10,16 @@
 [![License](https://img.shields.io/github/license/ulp1an/openwrt-cm5-router)](LICENSE)
 
 OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit Ethernet Mini**, preconfigured as a router for 1000/50 Mbps PPPoE fiber.
+
+## Hardware
+
+<p align="center">
+  <img src="docs/cm5-dual-eth-mini.png" width="880" alt="The metal case next to the bare board with a Compute Module 5 Lite. ETH0 is LAN, ETH1 is WAN.">
+</p>
+
+<p align="center">
+  <img src="docs/exploded.png" width="560" alt="Exploded view: metal case on top, board with the Compute Module 5 Lite in the middle, bottom panel below.">
+</p>
 
 ## Defaults
 
@@ -28,6 +38,10 @@ OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit E
 MiniDLNA and Aria2 are off until you enable them in LuCI.
 
 ## Install
+
+<p align="center">
+  <img src="docs/wiring.png" width="880" alt="Wiring: the ONT goes to WAN (eth1); a PC, or a switch with the other devices, goes to LAN (eth0).">
+</p>
 
 1. Download `*-squashfs-factory.img.gz` from the [latest release](https://github.com/ulp1an/openwrt-cm5-router/releases/latest) and write it to the SD card.
 2. Connect the PC to `eth0` and the ONT to `eth1`, then power on.
