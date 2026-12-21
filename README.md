@@ -19,22 +19,7 @@ OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit E
 4. **Auto-built releases:** a daily check builds an image when OpenWrt publishes a new version.
 5. **Extras included:** WireGuard, KSMBD, MiniDLNA and Aria2, to set up when you need them.
 
-Measured on a 1000/50 Mbps PPPoE line with SQM on:
-
-| | Download | Upload |
-|---|---|---|
-| Speed | 936.6 Mbps | 46.8 Mbps |
-| Added latency under load | +0 ms | +0 ms |
-
-Bufferbloat grade: **A+**. This is one test on one line; your result depends on your ISP and line.
-
-CPU load on the same line, in a separate test (DHCP WAN, SQM on `eth1`):
-
-| | Download only | Download + upload |
-|---|---|---|
-| Average speed | 915 Mbps | 897 / 43.5 Mbps |
-| Busiest core, average | 39% | 24% |
-| Busiest core, one-second peak | 57% | 38% |
+**Bufferbloat A+:** 936.6 Mbps down, 46.8 Mbps up and +0 ms added latency, measured on a 1000/50 Mbps PPPoE line with SQM on. In a separate load test no CPU core went above 57%. Your result depends on your line.
 
 ## Defaults
 
