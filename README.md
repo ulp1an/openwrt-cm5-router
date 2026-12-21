@@ -28,6 +28,14 @@ Measured on a 1000/50 Mbps PPPoE line with SQM on:
 
 Bufferbloat grade: **A+**. This is one test on one line; your result depends on your ISP and line.
 
+CPU load on the same line, in a separate test (DHCP WAN, SQM on `eth1`):
+
+| | Download only | Download + upload |
+|---|---|---|
+| Average speed | 915 Mbps | 897 / 43.5 Mbps |
+| Busiest core, average | 39% | 24% |
+| Busiest core, one-second peak | 57% | 38% |
+
 ## Defaults
 
 | Setting | Value |
