@@ -116,6 +116,12 @@ jobs:
           gpg -q --import openwrt-signing-key.asc
           gpg --verify sha256sums.asc sha256sums
           grep " \*\?$IB\$" sha256sums | sha256sum -c -
+          # Source revisions and build configuration of this OpenWrt build, published with the
+          # images: they contain GPL software, so it must be clear which source they come from
+          for f in config feeds version; do
+            curl -fsSLO --retry 5 --retry-all-errors "$BASE/$f.buildinfo"
+            grep " \*\?$f\.buildinfo\$" sha256sums | sha256sum -c -
+          done
           mkdir ib && tar -I zstd -xf "$IB" -C ib --strip-components=1
           rm "$IB"
 
@@ -150,7 +156,7 @@ jobs:
           set -euo pipefail
           mkdir out
           OUT=$(dirname "$(find ib/bin/targets -name '*.manifest' | head -n1)")
-          cp "$OUT"/*.img.gz "$OUT"/*.manifest out/
+          cp "$OUT"/*.img.gz "$OUT"/*.manifest ./*.buildinfo out/
           (cd out && sha256sum * > sha256sums)
           ls -lh out
 
@@ -194,6 +200,7 @@ jobs:
           V=${{ steps.cfg.outputs.version }}
           SNAPSHOT=${{ steps.cfg.outputs.snapshot }}
           PRE=()
+          SRC=$(cat version.buildinfo)     # e.g. r33311-981c978eff
           # One release per OpenWrt version, tagged like OpenWrt's own tags (v25.12.6,
           # v25.12-SNAPSHOT). Building the same version again replaces it; the notes name
           # the commit and date of the build.
@@ -229,6 +236,11 @@ jobs:
             echo "**Upgrade:** \`*-squashfs-sysupgrade.img.gz\` (LuCI → System → Backup / Flash firmware)."
             echo
             echo "After flashing: \`passwd\`, then the PPPoE username/password (see README)."
+            echo
+            echo "**Source code and licenses:** the images contain GPL-2.0 and other software, see [License](${{ github.server_url }}/${{ github.repository }}#license)."
+            echo "Built from OpenWrt [$SRC](https://github.com/openwrt/openwrt/tree/${SRC#*-}); package feeds and configuration are in the attached \`*.buildinfo\` files, upstream archives at https://sources.openwrt.org."
+            echo
+            echo "Unofficial build, provided as is, without any warranty: see [Disclaimer](${{ github.server_url }}/${{ github.repository }}#disclaimer)."
           } > notes.md
           # --target: tag the commit that was built (default would be main's head)
           gh release create "$TAG" out/* --target "${{ github.sha }}" --title "$TITLE" --notes-file notes.md "${PRE[@]}"

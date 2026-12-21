@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 ulpian
 #
 # openwrt-cm5-router: first-boot setup for Raspberry Pi CM5 +
 # Waveshare CM5-DUAL-ETH-MINI (OpenWrt 25.12)
