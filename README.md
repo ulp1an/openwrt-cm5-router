@@ -11,16 +11,6 @@
 
 OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit Ethernet Mini**, preconfigured as a router for 1000/50 Mbps PPPoE fiber.
 
-## Hardware
-
-<p align="center">
-  <img src="docs/cm5-dual-eth-mini.png" width="880" alt="The metal case next to the bare board with a Compute Module 5 Lite. ETH0 is LAN, ETH1 is WAN.">
-</p>
-
-<p align="center">
-  <img src="docs/exploded.png" width="560" alt="Exploded view: metal case on top, board with the Compute Module 5 Lite in the middle, bottom panel below.">
-</p>
-
 ## Defaults
 
 | Setting | Value |
