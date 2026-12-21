@@ -210,6 +210,23 @@ Fork the repo, enable Actions and edit:
 | aria2: *Download aborted*, error 10 | A leftover partial file with the same name: delete it and its `.aria2` file |
 | USB disk not mounted | `block info`, `logread \| grep -i -E 'block\|mount'` |
 
+## Disclaimer
+
+This is a personal project, shared as is. **There is no warranty of any kind and no promise of support or updates.** You use the scripts and images at your own risk: to the extent permitted by law, the author is not liable for any damage, including data loss, network outages, security incidents or broken hardware.
+
+- **Data:** writing an image erases the SD card, and the USB steps erase the disk. Check the device name and make backups first.
+- **Settings:** the defaults fit one specific connection (PPPoE, VLAN 35, 1000/50). Check them against your own ISP's.
+- **Security:** a new install has no root password until you run `passwd`, and AriaNG has no login. Keeping the router updated and secure is up to you.
+- **Unofficial:** not affiliated with or endorsed by the OpenWrt project, Raspberry Pi or Waveshare. Please report problems with these images here, not to them.
+
+The warranty disclaimers in the [MIT license](LICENSE) and in the licenses of the software in the images apply as well.
+
 ## License
 
-[MIT](LICENSE)
+The files in this repository (scripts, workflow, documentation) are under the [MIT license](LICENSE), except `openwrt-signing-key.asc`, which is OpenWrt's public key.
+
+**The images are not MIT.** They contain OpenWrt (GPL-2.0), the Linux kernel (GPL-2.0) and many other packages, each under its own license:
+
+- **Source code:** every release names the OpenWrt revision it was built from and includes OpenWrt's `*.buildinfo` files, with the exact revision of every package feed and the build configuration. The code is at [github.com/openwrt/openwrt](https://github.com/openwrt/openwrt), the upstream archives at [sources.openwrt.org](https://sources.openwrt.org).
+- **Package list:** the `*.manifest` file of each release.
+- **Raspberry Pi boot firmware:** proprietary, for use on Raspberry Pi devices only. Its license is `LICENCE.broadcom` on the boot partition.
