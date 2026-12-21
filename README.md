@@ -1,5 +1,9 @@
 # OpenWrt for Raspberry Pi CM5
 
+<p align="center">
+  <img src="docs/cm5-dual-eth-mini.png" width="880" alt="Waveshare CM5-DUAL-ETH-MINI in its metal case, next to the bare board with a Compute Module 5 Lite. ETH0 is LAN, ETH1 is WAN.">
+</p>
+
 [![Build](https://img.shields.io/github/actions/workflow/status/ulp1an/openwrt-cm5-router/build.yml?branch=main&label=build)](https://github.com/ulp1an/openwrt-cm5-router/actions/workflows/build.yml)
 [![Stable release](https://img.shields.io/github/v/release/ulp1an/openwrt-cm5-router?label=stable)](https://github.com/ulp1an/openwrt-cm5-router/releases/latest)
 [![Snapshot](https://img.shields.io/github/v/release/ulp1an/openwrt-cm5-router?include_prereleases&filter=*SNAPSHOT*&display_name=release&label=snapshot&color=orange)](https://github.com/ulp1an/openwrt-cm5-router/releases/tag/v25.12-SNAPSHOT)
