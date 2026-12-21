@@ -11,6 +11,23 @@
 
 OpenWrt image for the **Raspberry Pi CM5** on the **Waveshare CM5 Dual Gigabit Ethernet Mini**, preconfigured as a router for 1000/50 Mbps PPPoE fiber.
 
+## Highlights
+
+1. **Gigabit SQM:** cake keeps latency low while the line is busy.
+2. **Tuned for the CM5:** network load is spread over all four cores (IRQ pinning and RPS).
+3. **Ready on first boot:** LAN, WAN, DNS, SQM and SSH are preset; you add a password and your PPPoE login.
+4. **Auto-built releases:** a daily check builds an image when OpenWrt publishes a new version.
+5. **Extras included:** WireGuard, KSMBD, MiniDLNA and Aria2, to set up when you need them.
+
+Measured on a 1000/50 Mbps PPPoE line with SQM on:
+
+| | Download | Upload |
+|---|---|---|
+| Speed | 936.6 Mbps | 46.8 Mbps |
+| Added latency under load | +0 ms | +0 ms |
+
+Bufferbloat grade: **A+**. This is one test on one line; your result depends on your ISP and line.
+
 ## Defaults
 
 | Setting | Value |
